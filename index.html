@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三个人的桌子</title>
+<style>
+:root{
+  --bg:#14161c; --panel:#1c1f27; --line:#2a2e39; --text:#e9e6e1; --muted:#9a9aa3;
+  --niva:#e7b8a3; --claude:#e9b872; --gemini:#8fb4e8; --accent:#e9b872; --danger:#e07a6f;
+}
+body.light{
+  --bg:#f6f2ea; --panel:#fffdf8; --line:#e2dbcd; --text:#2b2722; --muted:#8a8378;
+  --niva:#b86a4b; --accent:#c98a2e; --danger:#c0473b;
+}
+body.light .msg.niva .bubble{background:#f3e6dc;border-color:#e6d3c4}
+body.light button.primary{color:#fff}
+body.light #composer.drag{background:#efe8da}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font:var(--fs,15px)/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Segoe UI",sans-serif}
+.bubble{font-size:var(--fs,15px)}
+.who .say{opacity:.55;cursor:pointer;font-size:12px;color:var(--muted)}
+.msg:hover .who .say{opacity:1}
+.who .say.on{opacity:1;color:var(--accent)}
+#btnVoice.on{border-color:var(--accent);color:var(--accent)}
+#app{display:flex;flex-direction:column;height:100%;max-width:920px;margin:0 auto}
+header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:17px;font-weight:600;margin:0;flex:1;letter-spacing:1px}
+header h1 span{color:var(--muted);font-weight:400;font-size:13px;margin-left:8px}
+button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;
+  padding:7px 12px;font:inherit;font-size:14px;cursor:pointer}
+button:hover{border-color:#3d4250}
+button.primary{background:var(--accent);color:#1a1408;border-color:var(--accent);font-weight:600}
+button.danger{color:var(--danger)}
+button:disabled{opacity:.45;cursor:default}
+#log{flex:1;overflow-y:auto;padding:18px 16px 8px}
+.msg{margin:0 0 16px;display:flex;flex-direction:column}
+.who{font-size:12px;letter-spacing:.5px;margin-bottom:3px;display:flex;gap:8px;align-items:center}
+.who time{color:var(--muted)}
+.who .del{margin-left:auto;opacity:0;color:var(--muted);cursor:pointer;font-size:12px}
+.msg:hover .who .del{opacity:1}
+.bubble{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 13px;
+  white-space:pre-wrap;word-wrap:break-word}
+.msg.niva{align-items:flex-end}
+.msg.niva .bubble{background:#2a2320;border-color:#3a2e28;max-width:85%}
+.msg.ai .bubble{max-width:92%}
+.msg.err .bubble{border-color:var(--danger);color:#f0b3ab;font-size:13px}
+.bubble img{max-width:240px;max-height:240px;border-radius:8px;display:block;margin-top:6px}
+.thinking .bubble{color:var(--muted);font-style:italic}
+#composer{border-top:1px solid var(--line);padding:10px 12px 14px;display:flex;flex-direction:column;gap:8px}
+#composer.drag{background:#1f2330}
+#thumbs{display:flex;gap:8px;flex-wrap:wrap}
+#thumbs .t{position:relative}
+#thumbs img{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+#thumbs .x{position:absolute;top:-6px;right:-6px;background:#000;border-radius:50%;width:18px;height:18px;
+  font-size:12px;line-height:18px;text-align:center;cursor:pointer}
+textarea{width:100%;min-height:64px;max-height:220px;resize:vertical;background:var(--panel);color:var(--text);
+  border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row .grow{flex:1}
+.hint{color:var(--muted);font-size:12px}
+.seatbtn{border-width:1px}
+#settings{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-start;justify-content:center;
+  overflow-y:auto;padding:24px 12px;z-index:10}
+#settings.open{display:flex}
+.sheet{background:var(--bg);border:1px solid var(--line);border-radius:14px;width:100%;max-width:760px;padding:18px}
+.sheet h2{margin:0 0 4px;font-size:16px}
+.seat{border:1px solid var(--line);border-radius:12px;padding:12px;margin:14px 0;background:var(--panel)}
+.seat h3{margin:0 0 8px;font-size:14px;display:flex;align-items:center;gap:8px}
+.seat h3 input{width:auto;flex:0 1 160px}
+label{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px}
+input,select{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;
+  padding:7px 9px;font:inherit;font-size:14px}
+.seat textarea{min-height:120px;font-size:13px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:560px){.two{grid-template-columns:1fr}}
+.swatch{width:12px;height:12px;border-radius:50%;display:inline-block}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>三个人的桌子<span id="status"></span></h1>
+    <button id="btnVoice" title="新消息自动朗读（每条消息旁边也能点「听」）">朗读：关</button>
+    <button id="btnTheme" title="深色 / 浅色">浅色</button>
+    <button id="btnFont" title="字大一点（再点会循环）">字号</button>
+    <button id="btnExport" title="把聊天记录和设置存成文件">导出</button>
+    <button id="btnImport" title="从文件读回来">导入</button>
+    <button id="btnSettings">设置</button>
+  </header>
+  <div id="log"></div>
+  <div id="composer">
+    <div id="thumbs"></div>
+    <textarea id="input" placeholder="说点什么。@Claude 或 @Gemini 点名；不点名就两位依次回。可以把图片拖进来或直接粘贴。Ctrl/⌘+Enter 发送"></textarea>
+    <div class="row">
+      <span class="hint grow" id="seatHint"></span>
+      <button id="btnTalk" title="让两位直接对话，到轮数自动停">互聊</button>
+      <button id="btnStop" class="danger" disabled>停止</button>
+      <button id="btnSend" class="primary">发送</button>
+    </div>
+  </div>
+</div>
+
+<div id="settings">
+  <div class="sheet">
+    <div class="row"><h2 class="grow">设置</h2><button id="btnClose">关闭</button></div>
+    <div class="hint">Key 只存在这台电脑的这个浏览器里。不要把 key 贴进任何对话。</div>
+    <div class="two" style="margin-top:10px">
+      <div><label>你的名字</label><input id="humanName"></div>
+      <div><label>互聊最多几轮（一轮 = 每位各说一次）</label><input id="talkRounds" type="number" min="1" max="6"></div>
+      <div><label>朗读语速（1 = 正常，0.8 慢一点，1.2 快一点）</label><input id="ttsRate" type="number" step="0.1" min="0.5" max="2"></div>
+      <div><label>朗读时跳过的部分</label><select id="ttsSkip">
+        <option value="none">全部都念</option><option value="code">跳过代码块</option></select></div>
+    </div>
+    <label>给所有座位的桌面说明（会接在每位的记忆包后面）</label>
+    <textarea id="tableNote" style="min-height:90px;font-size:13px"></textarea>
+    <div id="seats"></div>
+    <div class="row">
+      <button id="btnAddSeat">加一把椅子</button>
+      <span class="grow"></span>
+      <button id="btnClear" class="danger">清空聊天记录</button>
+    </div>
+  </div>
+</div>
+<input type="file" id="fileImport" accept=".json,application/json" hidden>
+
+<script>
+"use strict";
+// ---------- storage ----------
+const LS_KEY = "three_seat_table_settings_v1";
+const DEFAULT_NOTE =
+"你在一个三方群聊里。成员：{human}（人类）和几位 AI：{seats}。\n" +
+"别人说的话前面会标 [名字]:，你自己以前说的话不带标记。\n" +
+"只用你自己的身份说话，不要替别人说话，开头也不要写自己的名字。\n" +
+"{human} 点名谁，谁就说；互聊时你们直接对话，到轮数会自动停下来等 {human}。";
+const DEFAULT_SETTINGS = {
+  humanName: "Niva",
+  talkRounds: 2,
+  tableNote: DEFAULT_NOTE,
+  seats: [
+    {id:"claude", name:"Claude", provider:"anthropic", color:"#e9b872",
+     endpoint:"https://api.anthropic.com/v1/messages", model:"claude-opus-5-5", key:"", memory:"", maxTokens:2048},
+    {id:"gemini", name:"Gemini", provider:"gemini", color:"#8fb4e8",
+     endpoint:"https://generativelanguage.googleapis.com/v1beta", model:"", key:"", memory:"", maxTokens:2048}
+  ]
+};
+let S = loadSettings();
+function loadSettings(){
+  let s = null;
+  try{ s = JSON.parse(localStorage.getItem(LS_KEY)); }catch(e){}
+  if(!(s && s.seats)) s = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  return migrate(s);
+}
+function migrate(s){
+  if(s.tts === undefined) s.tts = false;
+  if(!s.ttsRate) s.ttsRate = 1;
+  if(!s.ttsSkip) s.ttsSkip = "code";
+  if(!s.theme) s.theme = "dark";
+  if(!s.fs) s.fs = 15;
+  // 12/30：Gemini 的上限把思考也算进去，2048 会被截断
+  if(!s.migr_gem8000){
+    s.seats.forEach(x=>{ if(/gemini/i.test((x.model||"")+x.name+x.provider) && (Number(x.maxTokens)||0) < 8000) x.maxTokens = 8000; });
+    s.migr_gem8000 = true;
+  }
+  return s;
+}
+function saveSettings(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(S)); }catch(e){ alert("设置没存进去："+e.message); } }
+
+// messages live in IndexedDB (room for images)
+let db;
+function openDB(){
+  return new Promise((res,rej)=>{
+    const r = indexedDB.open("three_seat_table", 1);
+    r.onupgradeneeded = ()=> r.result.createObjectStore("msgs", {keyPath:"id"});
+    r.onsuccess = ()=>{ db = r.result; res(); };
+    r.onerror = ()=> rej(r.error);
+  });
+}
+function tx(mode){ return db.transaction("msgs", mode).objectStore("msgs"); }
+function dbAll(){ return new Promise((res,rej)=>{ const r = tx("readonly").getAll(); r.onsuccess=()=>res(r.result.sort((a,b)=>a.id-b.id)); r.onerror=()=>rej(r.error); }); }
+function dbPut(m){ return new Promise((res,rej)=>{ const r = tx("readwrite").put(m); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error); }); }
+function dbDel(id){ return new Promise((res,rej)=>{ const r = tx("readwrite").delete(id); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error); }); }
+function dbClear(){ return new Promise((res,rej)=>{ const r = tx("readwrite").clear(); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error); }); }
+
+let MSGS = [];   // {id, speaker:"human"|seatId, text, images:[{mime,data}], t}
+let lastId = 0;
+function newId(){ const n = Date.now()*1000; lastId = Math.max(lastId+1, n); return lastId; }
+
+// ---------- rendering ----------
+const $ = s => document.querySelector(s);
+const log = $("#log");
+function seatById(id){ return S.seats.find(s=>s.id===id); }
+function nameOf(sp){ return sp==="human" ? S.humanName : (seatById(sp)?.name || sp); }
+function colorOf(sp){ return sp==="human" ? "var(--niva)" : (seatById(sp)?.color || "#ccc"); }
+function fmtTime(t){ const d=new Date(t); return d.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}); }
+function render(){
+  log.innerHTML = "";
+  for(const m of MSGS) log.appendChild(msgEl(m));
+  log.scrollTop = log.scrollHeight;
+  $("#seatHint").textContent = "在座：" + S.seats.map(s=>s.name+(s.key?"":"（没填 key）")).join("、");
+}
+function msgEl(m){
+  const el = document.createElement("div");
+  el.className = "msg " + (m.speaker==="human" ? "niva" : "ai") + (m.error ? " err":"");
+  const who = document.createElement("div"); who.className="who";
+  who.innerHTML = `<span class="swatch" style="background:${colorOf(m.speaker)}"></span><b style="color:${colorOf(m.speaker)}">${esc(nameOf(m.speaker))}</b><time>${fmtTime(m.t)}</time>`;
+  if(!m.error && m.speaker!=="human" && (m.text||"").trim()){
+    const sy = document.createElement("span"); sy.className="say"; sy.textContent="听"; sy.dataset.mid = m.id;
+    sy.onclick = ()=>{ if(TTS.current===m.id){ TTS.stop(); } else { TTS.stop(); TTS.say(m); } };
+    who.appendChild(sy);
+  }
+  if(!m.error){
+    const d = document.createElement("span"); d.className="del"; d.textContent="删除";
+    d.onclick = async ()=>{ if(confirm("删掉这一条？")){ await dbDel(m.id); MSGS = MSGS.filter(x=>x.id!==m.id); render(); } };
+    who.appendChild(d);
+  }
+  const b = document.createElement("div"); b.className="bubble"; b.textContent = m.text || "";
+  for(const im of (m.images||[])){ const i=document.createElement("img"); i.src=`data:${im.mime};base64,${im.data}`; b.appendChild(i); }
+  el.append(who,b); return el;
+}
+function esc(s){ return String(s).replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function thinking(seat){
+  const el = document.createElement("div"); el.className="msg ai thinking";
+  el.innerHTML = `<div class="who"><span class="swatch" style="background:${seat.color}"></span><b style="color:${seat.color}">${esc(seat.name)}</b></div><div class="bubble">正在想……</div>`;
+  log.appendChild(el); log.scrollTop = log.scrollHeight; return el;
+}
+
+// ---------- read aloud ----------
+// 用浏览器自带的朗读（Mac 上有中文、英文的系统声音），不花钱，不用 key
+const TTS = {
+  voices: [], queue: [], current: null,
+  ok: "speechSynthesis" in window,
+  load(){ if(this.ok) this.voices = speechSynthesis.getVoices(); },
+  pick(seat, text){
+    const want = seat && seat.voice;
+    if(want){ const v = this.voices.find(v=>v.name===want); if(v) return v; }
+    const zh = /[\u4e00-\u9fff]/.test(text);
+    const pref = zh ? [/zh[-_]CN/i, /zh/i] : [/en[-_]US/i, /en/i];
+    for(const re of pref){ const v = this.voices.find(v=>re.test(v.lang) && v.localService) || this.voices.find(v=>re.test(v.lang)); if(v) return v; }
+    return null;
+  },
+  clean(t){
+    if(S.ttsSkip==="code") t = t.replace(/```[\s\S]*?```/g, "（这里有一段代码）");
+    return t.replace(/https?:\/\/\S+/g, "（链接）").replace(/[*#>`_~|]+/g, " ").replace(/\s+\n/g, "\n");
+  },
+  // Chrome 一次念太长会中途断掉，所以按句子切成小段排队念
+  chunks(t){
+    const parts = t.split(/(?<=[。！？!?；;\n]|\.\s)/).map(x=>x.trim()).filter(Boolean);
+    const out = []; let cur = "";
+    for(const p of parts){ if((cur+p).length > 160 && cur){ out.push(cur); cur = p; } else cur += (cur && !/[\u4e00-\u9fff]$/.test(cur) ? " " : "") + p; }
+    if(cur) out.push(cur); return out;
+  },
+  say(m){
+    if(!this.ok){ alert("这个浏览器不支持朗读"); return; }
+    if(!this.voices.length) this.load();
+    const seat = seatById(m.speaker);
+    for(const c of this.chunks(this.clean(m.text||""))) this.queue.push({mid:m.id, seat, text:c});
+    if(!speechSynthesis.speaking && !speechSynthesis.pending) this.next();
+  },
+  next(){
+    const it = this.queue.shift();
+    if(!it){ this.current = null; this.mark(); return; }
+    this.current = it.mid; this.mark();
+    const u = new SpeechSynthesisUtterance(it.text);
+    const v = this.pick(it.seat, it.text); if(v){ u.voice = v; u.lang = v.lang; }
+    u.rate = Number(S.ttsRate)||1;
+    if(it.seat && it.seat.pitch) u.pitch = Number(it.seat.pitch);
+    u.onend = u.onerror = ()=> this.next();
+    speechSynthesis.speak(u);
+  },
+  stop(){ this.queue = []; this.current = null; if(this.ok) speechSynthesis.cancel(); this.mark(); },
+  mark(){ document.querySelectorAll(".who .say").forEach(e=>{ const on = String(this.current)===e.dataset.mid; e.classList.toggle("on", on); e.textContent = on ? "停" : "听"; }); }
+};
+if(TTS.ok){ TTS.load(); speechSynthesis.onvoiceschanged = ()=> TTS.load(); }
+
+function applyLook(){
+  document.body.classList.toggle("light", S.theme==="light");
+  document.documentElement.style.setProperty("--fs", (S.fs||15)+"px");
+  $("#btnTheme").textContent = S.theme==="light" ? "深色" : "浅色";
+  const vb = $("#btnVoice"); vb.textContent = "朗读：" + (S.tts ? "开" : "关"); vb.classList.toggle("on", !!S.tts);
+}
+$("#btnTheme").onclick = ()=>{ S.theme = S.theme==="light" ? "dark" : "light"; saveSettings(); applyLook(); };
+$("#btnFont").onclick = ()=>{ const steps=[15,17,19,22]; const i = steps.indexOf(S.fs); S.fs = steps[(i+1)%steps.length]; saveSettings(); applyLook(); };
+$("#btnVoice").onclick = ()=>{ S.tts = !S.tts; if(!S.tts) TTS.stop(); saveSettings(); applyLook(); };
+
+// ---------- images ----------
+let pending = [];
+function compress(file){
+  return new Promise((res,rej)=>{
+    const fr = new FileReader();
+    fr.onload = ()=>{
+      const img = new Image();
+      img.onload = ()=>{
+        const max = 1280, sc = Math.min(1, max/Math.max(img.width, img.height));
+        const c = document.createElement("canvas"); c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        const url = c.toDataURL("image/jpeg", 0.82);
+        res({mime:"image/jpeg", data:url.split(",")[1]});
+      };
+      img.onerror = ()=> rej(new Error("这张图读不出来"));
+      img.src = fr.result;
+    };
+    fr.onerror = ()=> rej(fr.error);
+    fr.readAsDataURL(file);
+  });
+}
+async function addFiles(files){
+  for(const f of files){ if(!f.type.startsWith("image/")) continue; try{ pending.push(await compress(f)); }catch(e){ alert(e.message); } }
+  drawThumbs();
+}
+function drawThumbs(){
+  const t = $("#thumbs"); t.innerHTML = "";
+  pending.forEach((im,i)=>{
+    const d = document.createElement("div"); d.className="t";
+    d.innerHTML = `<img src="data:${im.mime};base64,${im.data}"><div class="x">×</div>`;
+    d.querySelector(".x").onclick = ()=>{ pending.splice(i,1); drawThumbs(); };
+    t.appendChild(d);
+  });
+}
+const comp = $("#composer");
+["dragenter","dragover"].forEach(e=>comp.addEventListener(e, ev=>{ ev.preventDefault(); comp.classList.add("drag"); }));
+["dragleave","drop"].forEach(e=>comp.addEventListener(e, ev=>{ ev.preventDefault(); comp.classList.remove("drag"); }));
+comp.addEventListener("drop", ev=> addFiles(ev.dataTransfer.files));
+$("#input").addEventListener("paste", ev=>{ const fs=[...ev.clipboardData.files]; if(fs.length){ ev.preventDefault(); addFiles(fs); } });
+
+// ---------- building each seat's view of the room ----------
+function systemFor(seat){
+  const others = S.seats.map(s=>s.name).join("、");
+  const note = (S.tableNote||"").replaceAll("{human}", S.humanName).replaceAll("{seats}", others);
+  return ((seat.memory||"").trim() ? seat.memory.trim()+"\n\n---\n\n" : "") + note;
+}
+// returns [{role:"self"|"other", blocks:[{type:"text",text}|{type:"image",mime,data}]}], consecutive "other" merged
+function viewFor(seat){
+  const out = [];
+  for(const m of MSGS){
+    if(m.error) continue;
+    const self = m.speaker === seat.id;
+    const blocks = [];
+    const txt = self ? (m.text||"") : `[${nameOf(m.speaker)}]: ${m.text||""}`;
+    if(txt.trim()) blocks.push({type:"text", text:txt});
+    if(!self) for(const im of (m.images||[])) blocks.push({type:"image", mime:im.mime, data:im.data});
+    if(!blocks.length) continue;
+    const role = self ? "self" : "other";
+    const last = out[out.length-1];
+    if(last && last.role===role){
+      last.blocks.push(...(role==="other" && last.blocks.length ? [{type:"text",text:"\n"}] : []), ...blocks);
+    } else out.push({role, blocks});
+  }
+  if(out.length && out[0].role==="self") out.unshift({role:"other", blocks:[{type:"text", text:`[${S.humanName}]: （对话开始）`}]});
+  if(!out.length || out[out.length-1].role==="self")
+    out.push({role:"other", blocks:[{type:"text", text:`[${S.humanName}]: （请接着说）`}]});
+  return out;
+}
+
+// ---------- providers ----------
+async function callSeat(seat, signal){
+  if(!seat.key) throw new Error(`${seat.name} 还没填 key（右上角 设置）`);
+  if(!seat.model) throw new Error(`${seat.name} 还没填模型 ID（右上角 设置）`);
+  const sys = systemFor(seat), view = viewFor(seat);
+  if(seat.provider==="anthropic") return anthropic(seat, sys, view, signal);
+  if(seat.provider==="gemini") return gemini(seat, sys, view, signal);
+  return openaiCompat(seat, sys, view, signal);
+}
+async function anthropic(seat, sys, view, signal){
+  const messages = view.map(v=>({
+    role: v.role==="self" ? "assistant" : "user",
+    content: v.blocks.map(b=> b.type==="text" ? {type:"text", text:b.text}
+      : {type:"image", source:{type:"base64", media_type:b.mime, data:b.data}})
+  }));
+  const r = await fetch(seat.endpoint, {method:"POST", signal, headers:{
+      "content-type":"application/json", "x-api-key":seat.key, "anthropic-version":"2023-06-01",
+      "anthropic-dangerous-direct-browser-access":"true"},
+    body: JSON.stringify({model:seat.model, max_tokens:Number(seat.maxTokens)||2048,
+      system:[{type:"text", text:sys, cache_control:{type:"ephemeral"}}], messages})});
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(`${seat.name}：${j.error?.message || r.status+" "+r.statusText}`);
+  return (j.content||[]).filter(c=>c.type==="text").map(c=>c.text).join("\n").trim();
+}
+async function gemini(seat, sys, view, signal){
+  const contents = view.map(v=>({
+    role: v.role==="self" ? "model" : "user",
+    parts: v.blocks.map(b=> b.type==="text" ? {text:b.text} : {inlineData:{mimeType:b.mime, data:b.data}})
+  }));
+  const url = `${seat.endpoint.replace(/\/$/,"")}/models/${encodeURIComponent(seat.model)}:generateContent`;
+  const r = await fetch(url, {method:"POST", signal, headers:{"content-type":"application/json", "x-goog-api-key":seat.key},
+    body: JSON.stringify({systemInstruction:{parts:[{text:sys}]}, contents,
+      generationConfig:{maxOutputTokens:Number(seat.maxTokens)||2048}})});
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(`${seat.name}：${j.error?.message || r.status+" "+r.statusText}`);
+  const parts = j.candidates?.[0]?.content?.parts || [];
+  const txt = parts.filter(p=>p.text && !p.thought).map(p=>p.text).join("").trim();
+  if(!txt) throw new Error(`${seat.name} 这次没给出文字（${j.candidates?.[0]?.finishReason || "原因不明"}）`);
+  return txt;
+}
+async function openaiCompat(seat, sys, view, signal){
+  const isOR = /openrouter\.ai/.test(seat.endpoint);
+  const sysMsg = isOR && /anthropic\//.test(seat.model)
+    ? {role:"system", content:[{type:"text", text:sys, cache_control:{type:"ephemeral"}}]}
+    : {role:"system", content:sys};
+  const messages = [sysMsg, ...view.map(v=>({
+    role: v.role==="self" ? "assistant" : "user",
+    content: v.blocks.map(b=> b.type==="text" ? {type:"text", text:b.text}
+      : {type:"image_url", image_url:{url:`data:${b.mime};base64,${b.data}`}})
+  }))];
+  const url = seat.endpoint.replace(/\/$/,"") + (seat.endpoint.includes("/chat/completions") ? "" : "/chat/completions");
+  const r = await fetch(url, {method:"POST", signal, headers:Object.assign({"content-type":"application/json", "authorization":"Bearer "+seat.key},
+      isOR ? {"X-Title":"Three Seat Table"} : {}),
+    body: JSON.stringify({model:seat.model, messages, max_tokens:Number(seat.maxTokens)||2048})});
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(`${seat.name}：${j.error?.message || r.status+" "+r.statusText}`);
+  return (j.choices?.[0]?.message?.content || "").trim();
+}
+
+// ---------- turn taking ----------
+let ctrl = null;
+function busy(on){
+  $("#btnSend").disabled = on; $("#btnTalk").disabled = on; $("#btnStop").disabled = !on;
+  $("#status").textContent = on ? "有人在说话……" : "";
+}
+async function speak(seat){
+  const th = thinking(seat);
+  try{
+    const text = await callSeat(seat, ctrl.signal);
+    th.remove();
+    const m = {id:newId(), speaker:seat.id, text, images:[], t:Date.now()};
+    MSGS.push(m); await dbPut(m); log.appendChild(msgEl(m)); log.scrollTop = log.scrollHeight;
+    if(S.tts) TTS.say(m);
+    return true;
+  }catch(e){
+    th.remove();
+    if(e.name==="AbortError"){ showErr("已停止。"); return false; }
+    showErr(e.message.includes("Failed to fetch") ? `${seat.name}：连不上（网络、代理，或者这家接口不让浏览器直连）` : e.message);
+    return false;
+  }
+}
+function showErr(text){
+  const m = {id:newId(), speaker:"human", text, images:[], t:Date.now(), error:true};
+  const el = msgEl(m); el.querySelector("b").textContent = "提示"; log.appendChild(el); log.scrollTop = log.scrollHeight;
+}
+function mentioned(text){
+  const hit = S.seats.filter(s=> new RegExp("@"+s.name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"), "i").test(text));
+  return hit.length ? hit : S.seats;
+}
+async function send(){
+  const text = $("#input").value.trim();
+  if(!text && !pending.length) return;
+  const m = {id:newId(), speaker:"human", text, images:pending, t:Date.now()};
+  pending = []; drawThumbs(); $("#input").value = "";
+  MSGS.push(m); await dbPut(m); log.appendChild(msgEl(m)); log.scrollTop = log.scrollHeight;
+  ctrl = new AbortController(); busy(true);
+  for(const seat of mentioned(text)){ if(!(await speak(seat))) break; }
+  busy(false); ctrl = null;
+}
+async function talk(){
+  if(S.seats.length < 2){ alert("至少要两位 AI 才能互聊"); return; }
+  const text = $("#input").value.trim();
+  if(text || pending.length) await sendOnly(text);
+  ctrl = new AbortController(); busy(true);
+  const rounds = Math.max(1, Math.min(6, Number(S.talkRounds)||2));
+  outer: for(let r=0; r<rounds; r++) for(const seat of S.seats){ if(!(await speak(seat))) break outer; }
+  busy(false); ctrl = null;
+}
+async function sendOnly(text){
+  const m = {id:newId(), speaker:"human", text, images:pending, t:Date.now()};
+  pending = []; drawThumbs(); $("#input").value = "";
+  MSGS.push(m); await dbPut(m); log.appendChild(msgEl(m));
+}
+$("#btnSend").onclick = send;
+$("#btnTalk").onclick = talk;
+$("#btnStop").onclick = ()=>{ TTS.stop(); ctrl && ctrl.abort(); };
+document.addEventListener("keydown", e=>{ if(e.key==="Escape") TTS.stop(); });
+$("#input").addEventListener("keydown", e=>{ if(e.key==="Enter" && (e.metaKey||e.ctrlKey)){ e.preventDefault(); send(); } });
+
+// ---------- settings UI ----------
+function seatForm(seat, i){
+  const d = document.createElement("div"); d.className="seat";
+  d.innerHTML = `
+    <h3><input data-k="color" type="color" value="${seat.color}" style="width:34px;padding:0;height:26px">
+        <input data-k="name" value="${esc(seat.name)}"> <span class="grow"></span>
+        <button data-act="del" class="danger">撤掉这把椅子</button></h3>
+    <div class="two">
+      <div><label>接口类型</label><select data-k="provider">
+        <option value="anthropic">Anthropic（Claude）</option>
+        <option value="gemini">Google Gemini</option>
+        <option value="openai">OpenAI 兼容（OpenRouter、GPT、DeepSeek 等）</option></select></div>
+      <div><label>模型 ID</label><input data-k="model" value="${esc(seat.model)}" placeholder="例如 claude-opus-5-5"></div>
+      <div><label>接口地址</label><input data-k="endpoint" value="${esc(seat.endpoint)}"></div>
+      <div><label>API Key</label><input data-k="key" type="password" value="${esc(seat.key)}" autocomplete="off"></div>
+      <div><label>每次最多说多少（输出 token；Gemini 建议 8000，思考也算在里面）</label><input data-k="maxTokens" type="number" value="${seat.maxTokens||2048}"></div>
+      <div><label>朗读用的声音</label><div class="row"><select data-k="voice" class="grow" style="width:auto;flex:1">${voiceOptions(seat.voice)}</select>
+        <button data-act="try" type="button">试听</button></div></div>
+      <div><label>声音高低（1 = 正常，0.8 低一点，1.2 高一点）</label><input data-k="pitch" type="number" step="0.1" min="0.5" max="2" value="${seat.pitch||1}"></div>
+    </div>
+    <label>记忆包（放在这位的系统提示最前面）</label>
+    <textarea data-k="memory" placeholder="把这位的记忆包贴进来">${esc(seat.memory)}</textarea>`;
+  d.querySelector('[data-k="provider"]').value = seat.provider;
+  d.querySelectorAll("[data-k]").forEach(inp=> inp.addEventListener("input", ()=>{
+    const k = inp.dataset.k; seat[k] = inp.type==="number" ? Number(inp.value) : inp.value;
+    if(k==="provider" && !seat.endpoint){
+      seat.endpoint = {anthropic:"https://api.anthropic.com/v1/messages", gemini:"https://generativelanguage.googleapis.com/v1beta", openai:"https://api.openai.com/v1"}[seat.provider];
+      drawSettings();
+    }
+    saveSettings(); render();
+  }));
+  d.querySelector('[data-act="try"]').onclick = ()=>{
+    TTS.stop(); TTS.say({id:-1, speaker:seat.id, text:`我是${seat.name}，这是我的声音。Hello, this is how I sound.`});
+  };
+  d.querySelector('[data-act="del"]').onclick = ()=>{ if(confirm(`撤掉 ${seat.name}？`)){ S.seats.splice(i,1); saveSettings(); drawSettings(); render(); } };
+  return d;
+}
+function voiceOptions(sel){
+  if(!TTS.voices.length) TTS.load();
+  const vs = TTS.voices.filter(v=>/^(zh|en)/i.test(v.lang))
+    .sort((a,b)=> a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+  return `<option value="">自动（中文用中文声音，英文用英文声音）</option>` +
+    vs.map(v=>`<option value="${esc(v.name)}"${v.name===sel?" selected":""}>${esc(v.name)} · ${esc(v.lang)}${v.localService?"":" · 联网"}</option>`).join("");
+}
+function drawSettings(){
+  $("#humanName").value = S.humanName; $("#talkRounds").value = S.talkRounds; $("#tableNote").value = S.tableNote;
+  $("#ttsRate").value = S.ttsRate; $("#ttsSkip").value = S.ttsSkip;
+  const box = $("#seats"); box.innerHTML = ""; S.seats.forEach((s,i)=> box.appendChild(seatForm(s,i)));
+}
+$("#humanName").oninput = e=>{ S.humanName = e.target.value || "Niva"; saveSettings(); render(); };
+$("#talkRounds").oninput = e=>{ S.talkRounds = Number(e.target.value)||2; saveSettings(); };
+$("#tableNote").oninput = e=>{ S.tableNote = e.target.value; saveSettings(); };
+$("#ttsRate").oninput = e=>{ S.ttsRate = Number(e.target.value)||1; saveSettings(); };
+$("#ttsSkip").onchange = e=>{ S.ttsSkip = e.target.value; saveSettings(); };
+$("#btnSettings").onclick = ()=>{ drawSettings(); $("#settings").classList.add("open"); };
+$("#btnClose").onclick = ()=> $("#settings").classList.remove("open");
+$("#btnAddSeat").onclick = ()=>{
+  S.seats.push({id:"seat"+Date.now(), name:"新座位", provider:"openai", color:"#b9a6e8",
+    endpoint:"https://api.openai.com/v1", model:"", key:"", memory:"", maxTokens:2048});
+  saveSettings(); drawSettings(); render();
+};
+$("#btnClear").onclick = async ()=>{ if(confirm("清空所有聊天记录？清掉就找不回来了，建议先导出。")){ await dbClear(); MSGS=[]; render(); } };
+
+// ---------- export / import ----------
+$("#btnExport").onclick = ()=>{
+  const withKeys = confirm("导出时要不要把 API key 也存进文件？\n点「确定」= 带 key（文件别给别人）\n点「取消」= 不带 key（更安全）");
+  const st = JSON.parse(JSON.stringify(S)); if(!withKeys) st.seats.forEach(s=> s.key = "");
+  const blob = new Blob([JSON.stringify({version:1, settings:st, messages:MSGS}, null, 1)], {type:"application/json"});
+  const a = document.createElement("a"); const d = new Date();
+  a.href = URL.createObjectURL(blob);
+  a.download = `三个人的桌子_${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.json`;
+  a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+};
+$("#btnImport").onclick = ()=> $("#fileImport").click();
+$("#fileImport").onchange = async e=>{
+  const f = e.target.files[0]; if(!f) return;
+  try{
+    const j = JSON.parse(await f.text());
+    if(!confirm("导入会替换现在的聊天记录。继续吗？")) return;
+    if(j.settings){
+      const keys = Object.fromEntries(S.seats.map(s=>[s.id, s.key]));
+      S = migrate(j.settings); S.seats.forEach(s=>{ if(!s.key && keys[s.id]) s.key = keys[s.id]; });
+      saveSettings(); applyLook();
+    }
+    await dbClear(); MSGS = j.messages || []; for(const m of MSGS) await dbPut(m);
+    render();
+  }catch(err){ alert("这个文件读不了："+err.message); }
+  e.target.value = "";
+};
+
+// ---------- start ----------
+saveSettings(); applyLook();
+openDB().then(async ()=>{ MSGS = await dbAll(); lastId = MSGS.length ? MSGS[MSGS.length-1].id : 0; render(); })
+  .catch(e=>{ alert("浏览器存储打不开："+e.message+"\n换 Chrome 打开试试。"); });
+</script>
+</body>
+</html>
