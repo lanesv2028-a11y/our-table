@@ -114,6 +114,7 @@ input,select{width:100%;background:var(--bg);color:var(--text);border:1px solid 
       <div><label>主持人的名牌（不在座位上、从外面进来说话的 Claude）</label><input id="hostName"></div>
       <div><label>互聊最多几轮（一轮 = 每位各说一次）</label><input id="talkRounds" type="number" min="1" max="6"></div>
       <div><label>朗读语速（1 = 正常，0.8 慢一点，1.2 快一点）</label><input id="ttsRate" type="number" step="0.1" min="0.5" max="2"></div>
+      <div><label>每次只给他们看最近几条（0 = 全部都看，越多越费钱）</label><input id="ctxN" type="number" min="0" step="10"></div>
       <div><label>朗读时跳过的部分</label><select id="ttsSkip">
         <option value="none">全部都念</option><option value="code">跳过代码块</option></select></div>
     </div>
@@ -163,6 +164,7 @@ function migrate(s){
   if(!s.theme) s.theme = "dark";
   if(!s.fs) s.fs = 15;
   if(!s.hostName) s.hostName = "Claude（主持）";
+  if(s.ctxN === undefined) s.ctxN = 40;
   // 12/30：Gemini 的上限把思考也算进去，2048 会被截断
   if(!s.migr_gem8000){
     s.seats.forEach(x=>{ if(/gemini/i.test((x.model||"")+x.name+x.provider) && (Number(x.maxTokens)||0) < 8000) x.maxTokens = 8000; });
@@ -345,8 +347,10 @@ function systemFor(seat){
 // returns [{role:"self"|"other", blocks:[{type:"text",text}|{type:"image",mime,data}]}], consecutive "other" merged
 function viewFor(seat){
   const out = [];
-  for(const m of MSGS){
-    if(m.error) continue;
+  const all = MSGS.filter(m=>!m.error);
+  const n = Number(S.ctxN)||0;
+  const recent = n > 0 ? all.slice(-n) : all;
+  for(const m of recent){
     const self = m.speaker === seat.id;
     const blocks = [];
     const txt = self ? (m.text||"") : `[${nameOf(m.speaker)}]: ${m.text||""}`;
@@ -500,7 +504,7 @@ function seatForm(seat, i){
       <div><label>接口地址</label><input data-k="endpoint" value="${esc(seat.endpoint)}"></div>
       <div><label>API Key</label><input data-k="key" type="password" value="${esc(seat.key)}" autocomplete="off"></div>
       <div><label>每次最多说多少（输出 token；Gemini 建议 8000，思考也算在里面）</label><input data-k="maxTokens" type="number" value="${seat.maxTokens||2048}"></div>
-      <div><label>朗读用的声音</label><div class="row"><select data-k="voice" class="grow" style="width:auto;flex:1">${voiceOptions(seat.voice)}</select>
+      <div><label>朗读用的声音（每把椅子各选）</label><div class="row"><select data-k="voice" class="grow" style="width:auto;flex:1">${voiceOptions(seat.voice)}</select>
         <button data-act="try" type="button">试听</button></div></div>
       <div><label>声音高低（1 = 正常，0.8 低一点，1.2 高一点）</label><input data-k="pitch" type="number" step="0.1" min="0.5" max="2" value="${seat.pitch||1}"></div>
     </div>
@@ -530,13 +534,14 @@ function voiceOptions(sel){
 }
 function drawSettings(){
   $("#humanName").value = S.humanName; $("#talkRounds").value = S.talkRounds; $("#tableNote").value = S.tableNote;
-  $("#ttsRate").value = S.ttsRate; $("#ttsSkip").value = S.ttsSkip; $("#hostName").value = S.hostName;
+  $("#ttsRate").value = S.ttsRate; $("#ttsSkip").value = S.ttsSkip; $("#hostName").value = S.hostName; $("#ctxN").value = S.ctxN;
   const box = $("#seats"); box.innerHTML = ""; S.seats.forEach((s,i)=> box.appendChild(seatForm(s,i)));
 }
 $("#humanName").oninput = e=>{ S.humanName = e.target.value || "Niva"; saveSettings(); render(); drawAsWho(); };
 $("#hostName").oninput = e=>{ S.hostName = e.target.value || "Claude（主持）"; saveSettings(); render(); drawAsWho(); };
 $("#talkRounds").oninput = e=>{ S.talkRounds = Number(e.target.value)||2; saveSettings(); };
 $("#tableNote").oninput = e=>{ S.tableNote = e.target.value; saveSettings(); };
+$("#ctxN").oninput = e=>{ S.ctxN = Math.max(0, Number(e.target.value)||0); saveSettings(); };
 $("#ttsRate").oninput = e=>{ S.ttsRate = Number(e.target.value)||1; saveSettings(); };
 $("#ttsSkip").onchange = e=>{ S.ttsSkip = e.target.value; saveSettings(); };
 $("#btnSettings").onclick = ()=>{ drawSettings(); $("#settings").classList.add("open"); };
