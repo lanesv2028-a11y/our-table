@@ -211,7 +211,18 @@ function render(){
   log.innerHTML = "";
   for(const m of MSGS) log.appendChild(msgEl(m));
   log.scrollTop = log.scrollHeight;
-  $("#seatHint").textContent = "在座：" + S.seats.map(s=>s.name+(s.key?"":"（没填 key）")).join("、");
+  drawSeatHint();
+}
+function drawSeatHint(){
+  const h = $("#seatHint"); h.innerHTML = "在座（点名字开关联网🌐）：";
+  S.seats.forEach((s,i)=>{
+    const b = document.createElement("span");
+    b.textContent = s.name + (s.online ? " 🌐" : "") + (s.key ? "" : "（没填 key）");
+    b.title = s.online ? "这位现在能上网查，点一下关掉" : "点一下让这位能上网查（只对 OpenRouter 有效，会多花一点钱）";
+    b.style.cssText = "cursor:pointer;padding:1px 8px;margin:0 3px;border-radius:10px;border:1px solid " + (s.online ? "#e8a050" : "transparent") + (s.online ? ";background:rgba(232,160,80,.15)" : "");
+    b.onclick = ()=>{ s.online = !s.online; saveSettings(); drawSeatHint(); };
+    h.appendChild(b);
+  });
 }
 function msgEl(m){
   const el = document.createElement("div");
@@ -424,10 +435,18 @@ async function openaiCompat(seat, sys, view, signal){
   const r = await fetch(url, {method:"POST", signal, headers:Object.assign({"content-type":"application/json", "authorization":"Bearer "+seat.key},
       isOR ? {"X-Title":"Three Seat Table"} : {}),
     body: JSON.stringify(Object.assign({model:seat.model, messages, max_tokens:Number(seat.maxTokens)||2048},
-      seat.effort ? (isOR ? {reasoning:{effort:seat.effort}} : {reasoning_effort:seat.effort}) : {}))});
+      seat.effort ? (isOR ? {reasoning:{effort:seat.effort}} : {reasoning_effort:seat.effort}) : {},
+      (isOR && seat.online) ? {plugins:[{id:"web", max_results:5}]} : {}))});
   const j = await r.json().catch(()=>({}));
   if(!r.ok) throw new Error(`${seat.name}：${j.error?.message || r.status+" "+r.statusText}`);
-  return (j.choices?.[0]?.message?.content || "").trim();
+  let out = (j.choices?.[0]?.message?.content || "").trim();
+  const cites = (j.choices?.[0]?.message?.annotations||[]).filter(a=>a.type==="url_citation").map(a=>a.url_citation);
+  if(cites.length){
+    const seen = new Set(), lines = [];
+    for(const c of cites){ if(c?.url && !seen.has(c.url)){ seen.add(c.url); lines.push(`- [${(c.title||c.url).slice(0,60)}](${c.url})`); } }
+    if(lines.length && !/https?:\/\//.test(out.slice(-400))) out += "\n\n🌐 查过的网页：\n" + lines.slice(0,6).join("\n");
+  }
+  return out;
 }
 
 // ---------- turn taking ----------
