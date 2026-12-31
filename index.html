@@ -100,6 +100,7 @@ input,select{width:100%;background:var(--bg);color:var(--text);border:1px solid 
       <select id="asWho" title="这条以谁的身份发" style="width:auto"></select>
       <button id="btnTalk" title="让两位直接对话，到轮数自动停">互聊</button>
       <button id="btnStop" class="danger" disabled>停止</button>
+      <button id="btnPost" title="只把这句放上桌，不叫任何人回">只发</button>
       <button id="btnSend" class="primary">发送</button>
     </div>
   </div>
@@ -432,7 +433,7 @@ async function openaiCompat(seat, sys, view, signal){
 // ---------- turn taking ----------
 let ctrl = null;
 function busy(on){
-  $("#btnSend").disabled = on; $("#btnTalk").disabled = on; $("#btnStop").disabled = !on;
+  $("#btnSend").disabled = on; $("#btnPost").disabled = on; $("#btnTalk").disabled = on; $("#btnStop").disabled = !on;
   $("#status").textContent = on ? "有人在说话……" : "";
 }
 async function speak(seat){
@@ -484,6 +485,7 @@ async function sendOnly(text){
   MSGS.push(m); await dbPut(m); log.appendChild(msgEl(m));
 }
 $("#btnSend").onclick = send;
+$("#btnPost").onclick = ()=>{ const t=$("#input").value.trim(); if(t||pending.length) sendOnly(t); };
 $("#btnTalk").onclick = talk;
 $("#btnStop").onclick = ()=>{ TTS.stop(); ctrl && ctrl.abort(); };
 document.addEventListener("keydown", e=>{ if(e.key==="Escape") TTS.stop(); });
